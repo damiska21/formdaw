@@ -1,7 +1,6 @@
 # Devenv
 .devenv*
-devenv.local.nix
-devenv.local.yaml
+devenv.*
 
 # direnv
 .direnv
