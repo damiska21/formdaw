@@ -1,5 +1,13 @@
 <?php
 session_start();
+//detekce new game, aby se nezobrazovalo rozpočet se neodeslal
+$isNewSession = false;
+if (!isset($_SESSION['initialized'])) {
+    $isNewSession = true;
+    $_SESSION['initialized'] = true;
+} else {
+    $isNewSession = false;
+}
 //reset hry
 if (isset($_POST['destroy'])) {
   session_destroy();
@@ -48,7 +56,7 @@ $valid = true;
 if ($_SERVER['REQUEST_METHOD'] == 'GET') {
   $valid = false;
 }
-if (!$valid) {//TODO kontrola default values aby se to nezobrazovalo napoprvý
+if (!$valid && !$isNewSession) {//TODO kontrola default values aby se to nezobrazovalo napoprvý
   $oznameni[] = "<b>Rozpočet se neodeslal, přepracuj ho.</b>";
 }
 
@@ -77,10 +85,18 @@ if ($valid) {
   $wheat-= $population*3;
 
   //dělání dětí
-  if ($houses*5>$population && $growth == "breed" && $wheat>2) {
-    $population++;
-    $oznameni[] = "V městě se narodilo nové dítě! Jelikož se mi nechtělo počítat věk, začíná pracovat okamžitě.";
-  }
+  if ($growth == "breed" && $wheat > 5) {
+    $freePlaces = $houses * 5 - $population;
+    if ($freePlaces > 1) {
+        $maxSpace = $freePlaces - 1;
+        $maxPeople = intdiv($population, 3);//celočíselné dělení, aby se 3 lidem nenarodilo pět dětí
+        $newBabies = min($maxSpace, $maxPeople);
+        if ($newBabies > 0) {
+            $population += $newBabies;
+            $oznameni[] = "V městě se narodilo {$newBabies} nových dětí!";
+        }
+    }
+}
 
   //stavění baráků
   if ((int)$_POST['houses'] > 0) {
@@ -115,7 +131,11 @@ if ($valid) {
     }elseif ($random==10 || $random == 9) {
       $oznameni[] = "Jedna z našich spižíren pšenice chytla plamenem!";
       $wheat -= floor($wheat/3);
-    }elseif ($random == 19 && $wheat>40) {
+    }elseif ($random == 11 && $population>10 && $houses*5>$population+5) {
+      $oznameni[] = "Do města se přistěhovala skupina tuláků!";
+      $population += 5;
+    }
+    elseif ($random == 19 && $wheat>40) {
       $oznameni[] = "Jeden občan zapálil část naší zásoby pšenice! Zaplatil za to životem.";
       $population--;
       $wheat-=10;
@@ -123,6 +143,18 @@ if ($valid) {
       $oznameni[] = "Snůška dřeva byla letos více než obvykle!";
       $wood+=$wooders*2;
     }
+  }
+
+  //check jestli je zboží v limitech
+  if ($wheat > 100) {
+    $wheat = 100;
+    $oznameni[] = "Sklady pšenice jsou přeplněny!";
+  }if ($stone > 50) {
+    $stone = 50;
+    $oznameni[] = "Sklady kamene jsou přeplněny!";
+  }if ($wood > 50) {
+    $wood = 50;
+    $oznameni[] = "Dřevníky jsou přeplněny!";
   }
 }
 
@@ -181,14 +213,14 @@ $_SESSION['houses'] = $houses;
         <p><?= $oznameni_text ?></p>
       <?php endforeach; ?>
       <?php if ($population<=0): ?>
-        <form action="index.php" method="post"> 
-        <input type="submit" name="destroy" value="restartovat hru">
-      </form>
-<?php endif; ?>
+        <form action="game.php" method="post"> 
+          <input type="submit" name="destroy" value="restartovat hru">
+        </form>
+      <?php endif; ?>
     </div>
     <div class="section">
       <h2>Plán na další rok</h2>
-      <form action="index.php" method="post">
+      <form action="game.php" method="post">
         Počet farmářů (+5 pšenice): <input type="number" name="wheat" value="<?=$farmers?>"><br>
         Počet dřevorubců (+5 dřeva): <input type="number" name="wood" value="<?=$wooders?>"><br>
         Počet horníků (+5 kamene): <input type="number" name="stone" value="<?=$stoners?>"><br>
@@ -196,7 +228,7 @@ $_SESSION['houses'] = $houses;
         Postavit nový dům (cena: 15 dřeva, 10 kamene): <input type="number" name="houses"><br>
         <input type="submit" value="Odevzdat rozpočet na rok">
       </form>
-      <form action="index.php" method="post"> 
+      <form action="game.php" method="post"> 
         <input type="submit" name="destroy" value="zničit session">
       </form>
     </div>
