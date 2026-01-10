@@ -5,11 +5,35 @@ $isNewSession = false;
 if (!isset($_SESSION['initialized'])) {
     $isNewSession = true;
     $_SESSION['initialized'] = true;
+    if (!isset($_SESSION['peakpopulation'])) {
+      $_SESSION['peakpopulation'] = 3; // inicializace při první hře
+      $_SESSION['year'] = 0;
+  }
 } else {
     $isNewSession = false;
 }
 //reset hry
 if (isset($_POST['destroy'])) {
+  if (isset($_POST['username'])) {
+    if ($_POST['username'] !== '') {
+        $file = __DIR__ . '/scoreboard.json';
+        $data = [];
+
+        if (file_exists($file)) {
+            $json = file_get_contents($file);
+            $data = json_decode($json, true);
+            if (!is_array($data)) {
+                $data = [];
+            }
+        }
+        $data[] = [
+            'username' => $_POST['username'],
+            'peakpopulation'    => $_SESSION['peakpopulation'] ?? 0,
+            'years' => $_SESSION['year'] ?? 0
+        ];
+        file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT));
+    }
+  }
   session_destroy();
   header('Location: ' . $_SERVER['PHP_SELF']);
   exit;
@@ -39,6 +63,15 @@ $valid = true;
     $valid = false;
     $oznameni[] = "Bylo přiřazeno více obyvatel než je ve vesnici!";
   }
+  //validace pozitivních hodnot
+  if ($farmers<0 || $wooders <0 || $stoners <0) {
+    $oznameni[] = "Nemůžeš přiřadit negativní hodnotu pracovníků!";
+    $valid = false;
+  }
+  if ($farmers + $wooders + $stoners == 0) {
+    $oznameni[] = "Přiřaď počet farmářů, dřevorubců a horníků na letos!";
+    $valid = false;
+  }
   // Kontrola baráků
   $housesToBuild = (int)($_POST['houses'] ?? 0);
   if ($housesToBuild > 0) {
@@ -51,6 +84,9 @@ $valid = true;
       $valid = false;
       $oznameni[] = "Nemáš dostatek zdrojů na stavbu {$housesToBuild} domů!";
     }
+  }if ($housesToBuild<0) {
+    $valid = false;
+    $oznameni[] = "Nemůžeš postavit negativní počet domů!";
   }
 //odchyt refreshe namísto submitu
 if ($_SERVER['REQUEST_METHOD'] == 'GET') {
@@ -68,6 +104,7 @@ $houses = isset($_SESSION['houses'])? $_SESSION['houses']:1; //1 dům - 5 lidí
 
 
 if ($valid) {
+  $_SESSION['year']++;
   $wheat += $farmers*5;
   $wood += $wooders*5;
   $stone += $stoners*5;
@@ -94,6 +131,9 @@ if ($valid) {
         if ($newBabies > 0) {
             $population += $newBabies;
             $oznameni[] = "V městě se narodilo {$newBabies} nových dětí!";
+            if ($population>$_SESSION['peakpopulation']) {
+              $_SESSION['peakpopulation'] = $population;
+            }
         }
     }
 }
@@ -179,21 +219,11 @@ $_SESSION['houses'] = $houses;
 <head>
   <meta charset="UTF-8" />
   <title>Hamurabi</title>
-  <style>
-    .container {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 20px;
-    }
-    .section {
-      flex: 1;
-      min-width: 250px;
-    }
-  </style>
+  <link rel="stylesheet" href="game.css">
 </head>
 
 <body>
-  <h1>Hamurabi</h1>
+  <h1>Hamurabi | Rok <?=$_SESSION['year']?></h1>
   <div class="container">
     <div class="section">
       <h2>Zdroje</h2>
@@ -214,6 +244,7 @@ $_SESSION['houses'] = $houses;
       <?php endforeach; ?>
       <?php if ($population<=0): ?>
         <form action="game.php" method="post"> 
+          Přezdívka pro uložení na žebříčku: <input type="text" name="username">
           <input type="submit" name="destroy" value="restartovat hru">
         </form>
       <?php endif; ?>
@@ -221,15 +252,15 @@ $_SESSION['houses'] = $houses;
     <div class="section">
       <h2>Plán na další rok</h2>
       <form action="game.php" method="post">
-        Počet farmářů (+5 pšenice): <input type="number" name="wheat" value="<?=$farmers?>"><br>
-        Počet dřevorubců (+5 dřeva): <input type="number" name="wood" value="<?=$wooders?>"><br>
-        Počet horníků (+5 kamene): <input type="number" name="stone" value="<?=$stoners?>"><br>
+        <div>Počet farmářů (+5 pšenice): <input type="number" name="wheat" value="<?=$farmers?>"></div>
+        <div>Počet dřevorubců (+5 dřeva): <input type="number" name="wood" value="<?=$wooders?>"></div>
+        <div>Počet horníků (+5 kamene): <input type="number" name="stone" value="<?=$stoners?>"></div>
         <p>Podpořit vzrůst populace<input type="radio" value="breed" name="popgrowth"> | Zatrhnout vzrůstu populace <input type="radio" value="nobreed" name="popgrowth" checked></p>
-        Postavit nový dům (cena: 15 dřeva, 10 kamene): <input type="number" name="houses"><br>
+        <div>Postavit nový dům (cena: 15 dřeva, 10 kamene): <input type="number" name="houses"></div>
         <input type="submit" value="Odevzdat rozpočet na rok">
       </form>
       <form action="game.php" method="post"> 
-        <input type="submit" name="destroy" value="zničit session">
+        <input type="submit" name="destroy" value="Restartovat hru">
       </form>
     </div>
   </div>
